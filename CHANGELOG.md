@@ -9,6 +9,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12.14
+
 ### Added
 
 - Advanced: a band field (automatic, 2.4 GHz, 5 GHz) on a dual-band radio (the
@@ -114,7 +116,8 @@ First release. The API may still change before 1.0.0.
   isolated segment) is designed but not yet implemented; a static connection
   currently reports success on association plus a set address.
 
-[Unreleased]: https://github.com/soosp/AsyncWiFiPortal/compare/0.2.2...HEAD
+[Unreleased]: https://github.com/soosp/AsyncWiFiPortal/compare/0.3.0...HEAD
+[0.3.0]: https://github.com/soosp/AsyncWiFiPortal/compare/0.2.2...0.3.0
 [0.2.2]: https://github.com/soosp/AsyncWiFiPortal/compare/0.2.1...0.2.2
 [0.2.1]: https://github.com/soosp/AsyncWiFiPortal/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/soosp/AsyncWiFiPortal/compare/0.1.0...0.2.0
