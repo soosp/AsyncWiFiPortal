@@ -9,6 +9,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Advanced: a band field (automatic, 2.4 GHz, 5 GHz) on a dual-band radio (the
+  ESP32-C5), saved in the profile (`WiFiConfig::band`). The connection test
+  runs on the chosen band, set before `begin()` as NetworkManager does, and a
+  failed test puts the radio back on automatic, since it also carries the setup
+  AP
+
+### Changed
+
+- `WIFI_PORTAL_TEST_MS` defaults to 20 s on a dual-band radio (15 s elsewhere):
+  the test's all-channel scan covers 5 GHz there, passive on the DFS channels
+- Requires NetworkProfile 0.13.0 (the band); the header says so at compile time
+  against an older one
+
 ## [0.2.2] - 2026-10-28
 
 ### Fixed

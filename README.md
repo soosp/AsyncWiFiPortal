@@ -10,7 +10,8 @@ network.
   AP+STA coexistence or port contention to manage. Ending the portal is just a
   restart.
 - A **captive portal** that pops on Android / iOS / Windows, a small form (SSID,
-  password, hostname; optional static IP and TX power), and a **two-phase test**
+  password, hostname; optional static IP, TX power and, on a dual-band radio,
+  the band), and a **two-phase test**
   that only writes to flash once the connection actually works.
 - **ESP32 and ESP8266**, one code path (with per-radio behaviour where the
   hardware forces it).
@@ -142,7 +143,7 @@ Compile-time options (override with `-D`):
 |---|---|---|
 |`WIFI_PORTAL_NVS_NS`|`"wifiportal"`|NVS namespace for the portal's own state (must survive a factory reset).|
 |`WIFI_PORTAL_IDLE_MS`|`180000`|Idle timeout.|
-|`WIFI_PORTAL_TEST_MS`|`15000`|Connection-test timeout.|
+|`WIFI_PORTAL_TEST_MS`|`15000` (`20000` on a dual-band radio)|Connection-test timeout; covers the scan, which on a dual-band radio includes the slow 5 GHz half.|
 |`WIFI_PORTAL_RESULT_MS`|`10000`|How long the AP stays up after success, so a phone that dropped can reconnect and see the result.|
 |`WIFI_PORTAL_AP_TX_DBM`|`8`|Setup-AP TX power — kept low so weak-antenna boards stay reachable.|
 

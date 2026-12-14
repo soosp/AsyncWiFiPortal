@@ -33,6 +33,12 @@
 #include <ESPAsyncWebServer.h>
 #include <WiFiProfile.h>
 #include <Preferences.h>   // core on ESP32; vshymanskyy/Preferences on ESP8266
+
+// The band setting arrived in NetworkProfile 0.13.0 (WiFiProfile::WiFiBand,
+// HAS_5GHZ), and the form and the check below use it.
+#if !defined(NETWORK_PROFILE_VERSION) || NETWORK_PROFILE_VERSION < 1300
+#  error "AsyncWiFiPortal needs NetworkProfile 0.13.0 or newer"
+#endif
 #include "AsyncWiFiPortalHmac.h"
 
 /**
@@ -60,11 +66,17 @@
  * @brief How long (ms) to wait for the STA to join during the connection test.
  *
  * On ESP32 the window covers a full-channel scan as well as the association and
- * the lease — see _startTest() for why that scan is worth its 1.5-2 s. The
- * default leaves ample room; shortening it should account for the scan.
+ * the lease — see _startTest() for why that scan is worth its 1.5-2 s. On a
+ * dual-band radio the scan also covers 5 GHz, passive on the DFS channels and
+ * several seconds longer, unless the form held it to one band; the default is
+ * 20 s there, 15 s elsewhere. Shortening it should account for the scan.
  */
 #ifndef WIFI_PORTAL_TEST_MS
-#  define WIFI_PORTAL_TEST_MS 15000UL
+#  if WIFI_PROFILE_HAS_5GHZ
+#    define WIFI_PORTAL_TEST_MS 20000UL
+#  else
+#    define WIFI_PORTAL_TEST_MS 15000UL
+#  endif
 #endif
 
 /**
@@ -577,6 +589,19 @@ private:
 #endif
         s->print(F("<div class=\"hint\">Full power by default; some boards with a "
                    "weaker antenna design need it lower to stay stable.</div>"));
+#if WIFI_PROFILE_HAS_5GHZ
+        // Band, only where the radio has a choice. The values are
+        // WiFiProfile::WiFiBand's numbers.
+        s->print(F("<label for=\"band\">Band</label>"
+                   "<select id=\"band\" name=\"band\">"
+                   "<option value=\"0\" selected>Automatic</option>"
+                   "<option value=\"1\">2.4 GHz</option>"
+                   "<option value=\"2\">5 GHz</option></select>"
+                   "<div class=\"hint\">Automatic scans both bands, 5 GHz slowly. "
+                   "Hold it to one for a network that is better there. This setup "
+                   "network follows the device to the band it joins, so a phone "
+                   "that cannot may drop and reconnect.</div>"));
+#endif
         s->print(F(
             "</div>"   // advbox
             "<button id=\"save\" type=\"submit\">Save &amp; connect</button>"
@@ -609,6 +634,12 @@ private:
         // per platform (discrete levels vs range).
         if (r->hasParam("txpwr", true))
             cfg.txPower = r->getParam("txpwr", true)->value().toFloat();
+        // Band: posted only where the form offered it. Anything out of range
+        // becomes a value checkConfig() refuses, never a valid band by wrapping.
+        if (r->hasParam("band", true)) {
+            const long v = r->getParam("band", true)->value().toInt();
+            cfg.band = (WiFiProfile::WiFiBand)(uint8_t)((v >= 0 && v <= 255) ? v : 255);
+        }
 
         const NetworkProfile::ConfigCheck cc = WiFiProfile::checkConfig(cfg);
         if (cc != NetworkProfile::ConfigCheck::Ok) {
@@ -669,6 +700,7 @@ private:
             case CC::BadSsid:          m = F("the network name (SSID) is not valid"); break;
             case CC::BadPassword:      m = F("the password is not valid (8-63 characters)"); break;
             case CC::BadTxPower:       m = F("the TX power is not an allowed level"); break;
+            case CC::BadBand:          m = F("the band is not one this radio has"); break;
         }
         return m;
     }
@@ -739,6 +771,10 @@ private:
         // ESP8266 has no equivalent setting; its SDK chooses on its own.
         WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
 #endif
+        // The band under test, before begin() starts the scan — as
+        // NetworkManager does when it connects for real, so what is tested is
+        // what will run.
+        _setBand(_staged.band);
         if (_staged.dhcp) {
             WiFi.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0));
         } else {
@@ -747,6 +783,27 @@ private:
             WiFi.config(_staged.ip, _staged.gateway, _staged.mask, _staged.dns[0], d2);
         }
         WiFi.begin(_staged.ssid, _staged.password);
+    }
+
+    /// Puts a dual-band radio on @p band; nothing elsewhere. The radio is
+    /// shared with the setup AP, which follows the station's channel anyway.
+    /// Nested #if: ESP_IDF_VERSION_VAL is a function-like macro.
+    static void _setBand(WiFiProfile::WiFiBand band) {
+#if WIFI_PROFILE_HAS_5GHZ
+#  if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 2)
+        wifi_band_mode_t mode = WIFI_BAND_MODE_AUTO;
+        switch (band) {
+            case WiFiProfile::WiFiBand::GHZ_2_4: mode = WIFI_BAND_MODE_2G_ONLY; break;
+            case WiFiProfile::WiFiBand::GHZ_5:   mode = WIFI_BAND_MODE_5G_ONLY; break;
+            case WiFiProfile::WiFiBand::AUTO:    break;
+        }
+        WiFi.setBandMode(mode);
+#  else
+        (void)band;
+#  endif
+#else
+        (void)band;
+#endif
     }
 
     void _pollTest() {
@@ -768,6 +825,9 @@ private:
         _test = Test::Failed;
         _testMsg = msg;
         WiFi.disconnect(true);
+        // A band held for the test must not outlive it: the radio is the AP's
+        // too, and the user may try again with another choice.
+        _setBand(WiFiProfile::WiFiBand::AUTO);
         WiFi.mode(WIFI_AP);            // back to AP-only; the user can retry
         _idleFrom = millis();
     }
